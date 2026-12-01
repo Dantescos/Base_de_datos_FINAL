@@ -1963,7 +1963,7 @@ def abrir_ventana_perfil(event=None):
         if not dni_txt:
             lista_personas_perfil.insert(tk.END, "Sin cursos completados"); lista_personas_perfil_activos.insert(tk.END, "Sin cursos activos"); return
         cursor.execute("""SELECT nombres, apellido, edad, domicilio, fecha_nacimiento, fecha_ingreso, telefono, contacto_emergencia,
-            telefono_emergencia, obra_social, localidad, nacionalidad, cursos_hechos, cursos_en_progreso FROM personas WHERE dni = ?""", (dni_txt,))
+            telefono_emergencia, obra_social, localidad, nacionalidad, cursos_hechos, cursos_en_progreso, mail FROM personas WHERE dni = ?""", (dni_txt,))
         fila = cursor.fetchone()
         if fila:
             entry_nombre_perfil.delete(0, tk.END); entry_nombre_perfil.insert(0, fila[0] or "")
@@ -1978,12 +1978,10 @@ def abrir_ventana_perfil(event=None):
             entry_obra_social_perfil.delete(0, tk.END); entry_obra_social_perfil.insert(0, fila[9] or "")
             entry_localidad.delete(0, tk.END); entry_localidad.insert(0, fila[10] or "")
             entry_nacionalidad.delete(0, tk.END); entry_nacionalidad.insert(0, fila[11] or "")
+            entry_mail_perfil.delete(0, tk.END); entry_mail_perfil.insert(0, fila[14] or "")
             dni_original["valor"] = dni_txt
             refrescar_cursos_perfil()
             mostrar_foto_en_perfil()
-        else:
-            messagebox.showinfo("Error", "No existe ese DNI.")
-            lista_personas_perfil.insert(tk.END, "Sin cursos completados"); lista_personas_perfil_activos.insert(tk.END, "Sin cursos activos")
 
     def _texto_ficha_persona():
         dni_txt = entry_dni_perfil.get().strip()
