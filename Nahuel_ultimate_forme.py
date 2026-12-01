@@ -2313,7 +2313,8 @@ def abrir_ventana_autores():
         label_foto.pack(expand=True)
     else:
         Label(frame_foto, text="No se encontró la imagen", bg=BLANCO, fg=NEGRO).pack(expand=True)
-
+        
+    aplicar_tema_ventana_nueva(ventana_autores)
 
 btn_autores = Button(frame_btn, text="Autores", width=10, bg=COLOR_BOTON, fg=COLOR_BOTON_TEXTO, command=abrir_ventana_autores)
 btn_autores.pack(side="right", padx=5, pady=7)
