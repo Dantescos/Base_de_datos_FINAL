@@ -1277,8 +1277,12 @@ def buscar_definitivo():
     entry_apellido.delete(0, tk.END); entry_apellido.insert(0, fila[1])
     mostrar_foto(fila[2])
     for i in range(lista_personas.size()):
-        if f"DNI {fila[2]}" in lista_personas.get(i):
-            lista_personas.selection_clear(0, tk.END); lista_personas.selection_set(i); lista_personas.see(i); break
+        texto = lista_personas.get(i)
+        if texto.strip().endswith(f"DNI {fila[2]}"):
+            lista_personas.selection_clear(0, tk.END)
+            lista_personas.selection_set(i)
+            lista_personas.see(i)
+            break
 
 # ============================================================
 # BLOQUE 15: FRAME DE BOTONES PARA PANTALLA PRINCIPAL
