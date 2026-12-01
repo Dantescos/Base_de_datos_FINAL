@@ -1265,10 +1265,10 @@ def eliminar_definitivo():
     messagebox.showinfo("OK", "Persona eliminada correctamente.")
 
 def buscar_definitivo():
-    dni_txt = entry_dni.get().strip(); nombre_buscar = entry_nombre.get().strip(); apellido_buscar = entry_apellido.get().strip()
-    if not dni_txt or not nombre_buscar or not apellido_buscar:
+    dni_txt = entry_dni.get().strip()
+    if not dni_txt:
         messagebox.showwarning("Atencion", "Escribi los datos correctamente para buscar."); return
-    cursor.execute("SELECT nombres, apellido, dni FROM personas WHERE nombres = ? AND apellido = ? AND dni = ?", (nombre_buscar, apellido_buscar, dni_txt,))
+    cursor.execute("SELECT nombres, apellido, dni FROM personas WHERE dni = ?", (dni_txt, ))
     fila = cursor.fetchone()
     if not fila:
         messagebox.showinfo("Sin resultados", "No existe esa persona."); return
