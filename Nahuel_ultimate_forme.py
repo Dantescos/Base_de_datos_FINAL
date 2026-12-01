@@ -15,7 +15,8 @@ import os
 import textwrap
 import re
 import base64
-import PyPDF2 # [NUEVO] Para leer archivos PDF
+#import PyPDF2 # [NUEVO] Para leer archivos PDF
+#fede estubo aqui :3
 import shutil # [NUEVO] Para borrar carpetas de legajos
 import sys
 from pathlib import Path
