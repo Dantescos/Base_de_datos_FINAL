@@ -15,8 +15,7 @@ import os
 import textwrap
 import re
 import base64
-#import PyPDF2 # [NUEVO] Para leer archivos PDF
-#fede estubo aqui :3
+import PyPDF2 # [NUEVO] Para leer archivos PDF
 import shutil # [NUEVO] Para borrar carpetas de legajos
 import sys
 from pathlib import Path
@@ -791,13 +790,11 @@ def abrir_ventana_cursos():
     menu_hora_inicio = tk.OptionMenu(marco_horarios, hora_inicio_curso, *horas_disponibles)
     menu_hora_inicio.configure(bg=BLANCO, fg=COLOR_TITULO, activebackground=COLOR_ACENTO, relief="solid", bd=1, highlightthickness=0)
     menu_hora_inicio.pack(side="left", padx=0)
-    #fede estubo aqui :3
     tk.Label(marco_horarios, text="Hasta", bg=BLANCO, fg=COLOR_TITULO, font=("Segoe UI", 8)).pack(side="left", padx=(5, 1))
     hora_fin_curso = tk.StringVar(ventana_cursos, value="12:00")
     menu_hora_fin = tk.OptionMenu(marco_horarios, hora_fin_curso, *horas_disponibles)
     menu_hora_fin.configure(bg=BLANCO, fg=COLOR_TITULO, activebackground=COLOR_ACENTO, relief="solid", bd=1, highlightthickness=0)
     menu_hora_fin.pack(side="left", padx=0)
-    #fede estubo aqui :3
 
     ids_cursos_lista = []
     curso_en_edicion = {"id": None}
