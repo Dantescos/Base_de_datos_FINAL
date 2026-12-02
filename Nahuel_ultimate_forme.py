@@ -507,12 +507,38 @@ def guardar_archivo_legajo(dni, ruta_origen, categoria):
         raise
     return cursor.lastrowid, destino
 
-def guardar_foto_perfil_en_carpeta(dni, contenido, nombre="foto_perfil.png"):
+def guardar_foto_perfil_en_carpeta(dni, contenido, nombre="foto_perfil"):
     carpeta = ruta_carpeta_legajo(dni)
-    extension = Path(nombre).suffix.lower() or ".png"
+    contenido = bytes(contenido)
+
+    try:
+        formato = Image.open(BytesIO(contenido)).format
+        extensiones = {"JPEG": ".jpg","PNG": ".png","WEBP": ".webp","BMP": ".bmp","GIF": ".gif"} # Así lee todos los formatos
+        extension = extensiones.get(formato, Path(nombre).suffix.lower() or ".png")
+    except Exception:
+        extension = Path(nombre).suffix.lower() or ".png"
+
+    # ELIMINAR CUALQUIER FOTO DE PERFIL ANTERIOR
+    for archivo_anterior in carpeta.glob("foto_perfil.*"):
+        try:
+            archivo_anterior.unlink()
+        except OSError:
+            pass
+
     destino = carpeta / f"foto_perfil{extension}"
     destino.write_bytes(contenido)
     return destino
+    
+def eliminar_archivo_fisico_legajo(dni, ruta_archivo):
+    # SOLO ELIMINA ARCHIVOS QUE ESTÉN DENTRO DE LA CARPETA DE ESE ALUMNO
+    if not ruta_archivo:
+        return
+
+    carpeta = ruta_carpeta_legajo(dni).resolve()
+    archivo = Path(ruta_archivo).resolve()
+
+    if archivo.parent == carpeta and archivo.is_file():
+        archivo.unlink()
 
 def mover_carpeta_legajo(dni_anterior, dni_nuevo):
     origen = RUTA_LEGAJOS / str(dni_anterior)
@@ -525,6 +551,7 @@ def mover_carpeta_legajo(dni_anterior, dni_nuevo):
         cursor.execute("UPDATE pdf SET ruta_archivo = ? WHERE ruta_archivo = ?", (str(nuevo_archivo), str(archivo)))
     try: origen.rmdir()
     except OSError: pass
+        
 def eliminar_carpeta_legajo(dni):
     carpeta = RUTA_LEGAJOS / str(dni)
     if carpeta.is_dir(): shutil.rmtree(carpeta)
@@ -1231,18 +1258,31 @@ def agregar_definitivo():
         except Exception as error:
             messagebox.showerror("Fotografía inválida", f"No se pudo abrir la imagen.\n\nDetalle: {error}"); return
     try:
-        cursor.execute("INSERT INTO personas (nombres, apellido, dni, foto) VALUES (?, ?, ?, ?)", (nombre, apellido, dni, foto))
+        cursor.execute(
+            "INSERT INTO personas (nombres, apellido, dni, foto) VALUES (?, ?, ?, ?)",
+            (nombre, apellido, dni, foto)
+        )
         conexion.commit()
-        ruta_carpeta_legajo(dni)
     except sqlite3.IntegrityError:
         messagebox.showerror("DNI duplicado", "Ya existe una persona con ese DNI."); return
     except sqlite3.Error as error:
         conexion.rollback()
         messagebox.showerror("Error al guardar", f"No se pudo guardar la persona.\n\nDetalle: {error}"); return
+
+    # CREAR LA CARPETA DEL ALUMNO Y GUARDAR ALLÍ SU FOTO
+    try:
+        ruta_carpeta_legajo(dni)
+        if foto:
+            guardar_foto_perfil_en_carpeta(dni, bytes(foto), ruta_foto)
+    except Exception as error:
+        messagebox.showwarning(
+            "Foto no archivada",
+            f"La persona se guardó en la base de datos, pero no se pudo copiar la foto a su carpeta:\n{error}"
+        )
+
     refrescar_lista(); limpiar()
     messagebox.showinfo("Persona agregada", "La persona se guardó correctamente.")
 
-# [CAMBIO] Eliminé las líneas grids_remove_nom_ape() y grids_remove_dni() que ocultaban los entry
 def eliminar_definitivo():
     seleccion = lista_personas.curselection()
     if not seleccion:
@@ -1287,30 +1327,43 @@ def buscar_definitivo():
 # ============================================================
 # BLOQUE 15: FRAME DE BOTONES PARA PANTALLA PRINCIPAL
 # ============================================================
-frame_btn = Frame(ventana, bg=COLOR_FONDO, height=55)
+# FRAME GENERAL DE LA BARRA DE BOTONES
+frame_btn = Frame(ventana, bg=COLOR_FONDO, height=64)
 frame_btn_info = Frame(ventana, bg=COLOR_FONDO)
 frame_btn_info.pack(side="bottom", fill="x", padx=10, pady=15)
 frame_btn.pack(side="top", fill="x", padx=15, pady=10)
 frame_btn.pack_propagate(False)
 
-btn_tema = Button(frame_btn, text="☾", command=alternar_modo_oscuro, fg=NEGRO, bg=BLANCO)
-btn_tema.pack(side="right", padx=5, pady=7)
+btn_tema = Button(frame_btn, text="☾", width=8, height=2, command=alternar_modo_oscuro, fg=NEGRO, bg=BLANCO)
+btn_tema.pack(side="right", padx=5, pady=5)
 
-btn_cursos = Button(frame_btn, text="Cursos", width=8, height=2, fg=COLOR_BOTON_TEXTO, bg=COLOR_BOTON, command=abrir_ventana_cursos)
-btn_cursos.pack(side="left", padx=5, pady=7)
+# BOTÓN CURSOS
+btn_cursos = Button(frame_btn, text="Cursos", width=10, height=2,fg=COLOR_BOTON_TEXTO, bg=COLOR_BOTON, command=abrir_ventana_cursos)
+btn_cursos.pack(side="left", padx=5, pady=5)
 
+# FRAME INTERIOR: DISTRIBUYE LOS CUATRO BOTONES EN PARTES IGUALES
 sub_btn = Frame(frame_btn, bg=COLOR_FONDO)
 sub_btn.pack(side="left", fill="both", expand=True)
-sub_btn.columnconfigure(0, weight=1); sub_btn.columnconfigure(5, weight=1)
 
-btn_agregar_definitivo = Button(sub_btn, text="Agregar", width=8, height=2, fg=COLOR_ACENTO_TEXTO, bg=COLOR_ACENTO, command=agregar_definitivo)
-btn_agregar_definitivo.grid(row=0, column=1, padx=15, pady=17)
-btn_eliminar = Button(sub_btn, text="Eliminar", fg=BLANCO, bg=COLOR_ERROR, width=8, height=2, command=eliminar_definitivo)
-btn_eliminar.grid(row=0, column=2, padx=5, pady=7)
-btn_buscar_definitivo = Button(sub_btn, text="Buscar", fg=COLOR_BOTON_TEXTO, bg=COLOR_BOTON, width=8, height=2, command=buscar_definitivo)
-btn_buscar_definitivo.grid(row=0, column=3, padx=17, pady=19)
-btn_limpiar = Button(sub_btn, text="Limpiar", width=8, height=2, fg=COLOR_BOTON_TEXTO, bg=COLOR_BOTON, command=limpiar)
-btn_limpiar.grid(row=0, column=4, padx=5, pady=7)
+for columna in range(4):
+    sub_btn.columnconfigure(columna, weight=1, uniform="botones_principales")
+sub_btn.rowconfigure(0, weight=1)
+
+# BOTÓN AGREGAR
+btn_agregar_definitivo = Button(sub_btn, text="Agregar", width=10, height=2,fg=COLOR_ACENTO_TEXTO, bg=COLOR_ACENTO,command=agregar_definitivo)
+btn_agregar_definitivo.grid(row=0, column=0, padx=5, pady=5, sticky="nsew")
+
+# BOTÓN ELIMINAR
+btn_eliminar = Button(sub_btn, text="Eliminar", width=10, height=2,fg=BLANCO, bg=COLOR_ERROR,command=eliminar_definitivo)
+btn_eliminar.grid(row=0, column=1, padx=5, pady=5, sticky="nsew")
+
+# BOTÓN BUSCAR
+btn_buscar_definitivo = Button(sub_btn, text="Buscar", width=10, height=2,fg=COLOR_BOTON_TEXTO, bg=COLOR_BOTON,command=buscar_definitivo)
+btn_buscar_definitivo.grid(row=0, column=2, padx=5, pady=5, sticky="nsew")
+
+# BOTÓN LIMPIAR
+btn_limpiar = Button(sub_btn, text="Limpiar", width=10, height=2,fg=COLOR_BOTON_TEXTO, bg=COLOR_BOTON,command=limpiar)
+btn_limpiar.grid(row=0, column=3, padx=5, pady=5, sticky="nsew")
 
 # ============================================================
 # BLOQUE 16: FORMULARIO PARA PANTALLA PRINCIPAL
@@ -1934,8 +1987,10 @@ def abrir_ventana_perfil(event=None):
                 if str(dni) != str(dni_anterior):
                     cursor.execute("UPDATE inscripciones_cursos SET dni_persona = ? WHERE dni_persona = ?", (dni, int(dni_anterior)))
                     mover_carpeta_legajo(dni_anterior, dni)
-                if foto == b"": cursor.execute("UPDATE personas SET foto = NULL WHERE dni = ?", (dni,))
-                elif foto is not None: cursor.execute("UPDATE personas SET foto = ? WHERE dni = ?", (sqlite3.Binary(foto), dni))
+                if foto == b"":
+                    cursor.execute("UPDATE personas SET foto = NULL WHERE dni = ?", (dni,))
+                elif foto is not None:
+                    cursor.execute("UPDATE personas SET foto = ? WHERE dni = ?", (sqlite3.Binary(foto), dni))
             else:
                 cursor.execute("""INSERT INTO personas (nombres, apellido, dni, edad, domicilio, fecha_nacimiento, fecha_ingreso,
                     telefono, mail, contacto_emergencia, telefono_emergencia, obra_social, localidad, nacionalidad, cursos_hechos, cursos_en_progreso, foto)
@@ -1946,6 +2001,23 @@ def abrir_ventana_perfil(event=None):
             if cursor.fetchone():
                 _sincronizar_cursos_persona(dni)
             conexion.commit()
+
+            # DESPUÉS DE GUARDAR LOS DATOS, ACTUALIZAR LA FOTO EN LA CARPETA
+            try:
+                if foto == b"":
+                    carpeta_fotos = ruta_carpeta_legajo(dni)
+                    for archivo_foto in carpeta_fotos.glob("foto_perfil.*"):
+                        try:
+                            archivo_foto.unlink()
+                        except OSError:
+                            pass
+                elif foto is not None:
+                    guardar_foto_perfil_en_carpeta(dni, foto)
+            except Exception as error:
+                messagebox.showwarning(
+                    "Foto no archivada",
+                    f"Los datos del alumno se guardaron, pero no se pudo actualizar la foto en su carpeta:\n{error}"
+                )
         except sqlite3.IntegrityError:
             conexion.rollback(); messagebox.showerror("DNI duplicado", "Ya existe una persona con ese DNI."); return
         except sqlite3.Error as error:
@@ -1955,6 +2027,7 @@ def abrir_ventana_perfil(event=None):
         entry_dni.delete(0, tk.END); entry_dni.insert(0, str(dni))
         refrescar_lista(); foto_pendiente["bytes"] = None; mostrar_foto_en_perfil(); mostrar_foto(dni)
         messagebox.showinfo("Datos guardados", "Los datos de la persona se guardaron correctamente.")
+
 
     def cargar_perfil():
         dni_txt = entry_dni_perfil.get().strip()
@@ -2009,9 +2082,11 @@ def abrir_ventana_perfil(event=None):
         fila = cursor.fetchone(); foto_bytes = fila[0] if fila and fila[0] else None
         try:
             crear_pdf_de_texto(ruta, texto, foto_bytes)
-            messagebox.showinfo("OK", f"Perfil guardado en:\n{ruta}")
-        except Exception:
-            traceback.print_exc(); messagebox.showerror("Error", "No se pudo crear el PDF.")
+            _, destino_legajo = guardar_archivo_legajo(dni, ruta, "Documento")
+            messagebox.showinfo("OK", f"PDF guardado en:\n{ruta}\n\nTambién se copió al legajo:\n{destino_legajo}")
+        except Exception as error:
+            traceback.print_exc()
+            messagebox.showerror("Error", f"No se pudo crear o archivar el PDF:\n{error}")
 
     def exportar_word_persona():
         texto = _texto_ficha_persona()
@@ -2023,28 +2098,53 @@ def abrir_ventana_perfil(event=None):
         fila = cursor.fetchone(); foto_bytes = fila[0] if fila and fila[0] else None
         try:
             crear_word_de_texto(ruta, texto, foto_bytes)
-            messagebox.showinfo("OK", f"Perfil guardado en:\n{ruta}")
-        except Exception:
-            traceback.print_exc(); messagebox.showerror("Error", "No se pudo crear el Word.")
+            _, destino_legajo = guardar_archivo_legajo(dni, ruta, "Documento")
+            messagebox.showinfo("OK", f"Word guardado en:\n{ruta}\n\nTambién se copió al legajo:\n{destino_legajo}")
+        except Exception as error:
+            traceback.print_exc()
+            messagebox.showerror("Error", f"No se pudo crear o archivar el Word:\n{error}")
 
     def importar_pdf_alumno():
+        dni_archivo = entry_dni_perfil.get().strip()
+        if not dni_archivo.isdigit():
+            messagebox.showwarning("DNI requerido", "Primero cargá un DNI válido en el perfil.")
+            return
+        cursor.execute("SELECT 1 FROM personas WHERE dni = ?", (int(dni_archivo),))
+        if not cursor.fetchone():
+            messagebox.showerror("Alumno inexistente", "Guardá primero los datos del alumno.")
+            return
+
         ruta = filedialog.askopenfilename(title="Importar PDF de alumno", filetypes=[("PDF", "*.pdf")])
         if not ruta: return
         try:
             with open(ruta, "rb") as archivo:
                 lector = PyPDF2.PdfReader(archivo); texto = "".join((pagina.extract_text() or "") + "\n" for pagina in lector.pages)
-            ventana_texto = Toplevel(ventana_perfil); ventana_texto.title(f"Contenido PDF - Alumno DNI {entry_dni_perfil.get().strip()}"); ventana_texto.geometry("800x600"); ventana_texto.config(bg=COLOR_FONDO)
-            tk.Label(ventana_texto, text=f"Contenido del PDF importado - Alumno DNI {entry_dni_perfil.get().strip()}", bg=COLOR_NAVBAR, fg=BLANCO, font=("Segoe UI", 12, "bold"), pady=10).pack(fill="x")
+
+            # COPIAR EL PDF ORIGINAL A LA CARPETA DEL ALUMNO Y A LA BASE DE DATOS
+            _, destino_legajo = guardar_archivo_legajo(dni_archivo, ruta, "Documento")
+
+            ventana_texto = Toplevel(ventana_perfil); ventana_texto.title(f"Contenido PDF - Alumno DNI {dni_archivo}"); ventana_texto.geometry("800x600"); ventana_texto.config(bg=COLOR_FONDO)
+            tk.Label(ventana_texto, text=f"Contenido del PDF importado - Alumno DNI {dni_archivo}", bg=COLOR_NAVBAR, fg=BLANCO, font=("Segoe UI", 12, "bold"), pady=10).pack(fill="x")
             frame_texto = tk.Frame(ventana_texto, bg=COLOR_FONDO); frame_texto.pack(fill="both", expand=True, padx=10, pady=10)
             scroll = tk.Scrollbar(frame_texto, orient="vertical"); scroll.pack(side="right", fill="y")
             text_widget = tk.Text(frame_texto, font=("Segoe UI", 10), wrap="word", yscrollcommand=scroll.set, bg=BLANCO, fg=COLOR_TITULO)
             text_widget.pack(side="left", fill="both", expand=True); scroll.config(command=text_widget.yview)
             text_widget.insert("1.0", texto.strip() or "(El PDF no tiene texto extraíble.)"); text_widget.config(state="disabled")
             aplicar_tema_ventana_nueva(ventana_texto)
-        except Exception:
-            traceback.print_exc(); messagebox.showerror("Error", "No se pudo importar el PDF.")
-
+            messagebox.showinfo("PDF archivado", f"El PDF se copió a la carpeta del alumno:\n{destino_legajo}")
+        except Exception as error:
+            traceback.print_exc(); messagebox.showerror("Error", f"No se pudo importar o archivar el PDF:\n{error}")
+            
     def importar_word_alumno():
+        dni_archivo = entry_dni_perfil.get().strip()
+        if not dni_archivo.isdigit():
+            messagebox.showwarning("DNI requerido", "Primero cargá un DNI válido en el perfil.")
+            return
+        cursor.execute("SELECT 1 FROM personas WHERE dni = ?", (int(dni_archivo),))
+        if not cursor.fetchone():
+            messagebox.showerror("Alumno inexistente", "Guardá primero los datos del alumno.")
+            return
+
         ruta = filedialog.askopenfilename(title="Importar Word de alumno", filetypes=[("Word", "*.docx *.rtf")])
         if not ruta: return
         try:
@@ -2057,16 +2157,20 @@ def abrir_ventana_perfil(event=None):
                 with open(ruta, "r", encoding="utf-8", errors="ignore") as archivo:
                     contenido = archivo.read(); texto = re.sub(r"[{}]", "", re.sub(r"\\[a-z]+\d*\s?", "", contenido))
             else: messagebox.showwarning("Formato", "Formato no soportado. Usá DOCX o RTF."); return
-            ventana_texto = Toplevel(ventana_perfil); ventana_texto.title(f"Contenido Word - Alumno DNI {entry_dni_perfil.get().strip()}"); ventana_texto.geometry("800x600"); ventana_texto.config(bg=COLOR_FONDO)
-            tk.Label(ventana_texto, text=f"Contenido del Word importado - Alumno DNI {entry_dni_perfil.get().strip()}", bg=COLOR_NAVBAR, fg=BLANCO, font=("Segoe UI", 12, "bold"), pady=10).pack(fill="x")
+
+            _, destino_legajo = guardar_archivo_legajo(dni_archivo, ruta, "Documento")
+
+            ventana_texto = Toplevel(ventana_perfil); ventana_texto.title(f"Contenido Word - Alumno DNI {dni_archivo}"); ventana_texto.geometry("800x600"); ventana_texto.config(bg=COLOR_FONDO)
+            tk.Label(ventana_texto, text=f"Contenido del Word importado - Alumno DNI {dni_archivo}", bg=COLOR_NAVBAR, fg=BLANCO, font=("Segoe UI", 12, "bold"), pady=10).pack(fill="x")
             frame_texto = tk.Frame(ventana_texto, bg=COLOR_FONDO); frame_texto.pack(fill="both", expand=True, padx=10, pady=10)
             scroll = tk.Scrollbar(frame_texto, orient="vertical"); scroll.pack(side="right", fill="y")
             text_widget = tk.Text(frame_texto, font=("Segoe UI", 10), wrap="word", yscrollcommand=scroll.set, bg=BLANCO, fg=COLOR_TITULO)
             text_widget.pack(side="left", fill="both", expand=True); scroll.config(command=text_widget.yview)
             text_widget.insert("1.0", texto.strip() or "(El Word no tiene texto extraíble.)"); text_widget.config(state="disabled")
             aplicar_tema_ventana_nueva(ventana_texto)
-        except Exception:
-            traceback.print_exc(); messagebox.showerror("Error", "No se pudo importar el Word.")
+            messagebox.showinfo("Word archivado", f"El Word se copió a la carpeta del alumno:\n{destino_legajo}")
+        except Exception as error:
+            traceback.print_exc(); messagebox.showerror("Error", f"No se pudo importar o archivar el Word:\n{error}")
 
     boton_guardar_perfil = Button(frame_izquierdo, text="Guardar cambios", fg=COLOR_BOTON_TEXTO, bg=COLOR_BOTON, font=("Segoe UI", 12), command=guardar_cambios_perfil)
     boton_guardar_perfil.grid(row=fila, column=0, padx=10, pady=5, sticky="ew"); fila += 1
@@ -2080,7 +2184,6 @@ def abrir_ventana_perfil(event=None):
     boton_word_paciente = Button(frame_izquierdo, text=" Generar Word de este estudiante", fg=COLOR_BOTON_TEXTO, bg=COLOR_BOTON, font=("Segoe UI", 12), command=exportar_word_persona)
     boton_word_paciente.grid(row=fila, column=0, padx=10, sticky="ew")
 
-    # [NUEVO] Botones para importar PDF/Word de alumno
     boton_importar_pdf = Button(frame_izquierdo, text=" Importar PDF alumno", fg=COLOR_BOTON_TEXTO, bg=COLOR_BOTON, font=("Segoe UI", 12), command=importar_pdf_alumno)
     boton_importar_pdf.grid(row=fila, column=1, padx=10, sticky="ew"); fila += 1
     boton_importar_word = Button(frame_izquierdo, text=" Importar Word alumno", fg=COLOR_BOTON_TEXTO, bg=COLOR_BOTON, font=("Segoe UI", 12), command=importar_word_alumno)
@@ -2227,10 +2330,8 @@ def abrir_ventana_editor_fotos():
         ruta = filedialog.askopenfilename(title="Seleccionar imagen", filetypes=[("Imagenes", "*.png *.jpg *.jpeg *.bmp *.webp")])
         if not ruta: return
         try:
-            with open(ruta, "rb") as archivo: contenido = archivo.read()
-            nombre = os.path.basename(ruta); formato = os.path.splitext(nombre)[1].lstrip(".").lower() or "img"
-            cursor.execute("INSERT INTO pdf (nombre, formato, contenido, dni_personas, categoria) VALUES (?, ?, ?, ?, 'Imagen')", (nombre, formato, sqlite3.Binary(contenido), dni_actual))
-            conexion.commit()
+            # GUARDA LA IMAGEN EN LA CARPETA DEL ALUMNO Y EN LA BASE DE DATOS
+            guardar_archivo_legajo(dni_actual, ruta, "Imagen")
             refrescar_lista_imagenes()
             lista_imagenes.selection_clear(0, tk.END); lista_imagenes.selection_set(tk.END)
             mostrar_previa_desde_db(len(ids_imagenes) - 1)
@@ -2241,16 +2342,31 @@ def abrir_ventana_editor_fotos():
         if not sel: messagebox.showwarning("Atencion", "Selecciona una foto de la lista."); return
         id_img = ids_imagenes[sel[0]]
         if not messagebox.askyesno("Confirmar", "¿Eliminar esta foto?"): return
+
+        cursor.execute("SELECT ruta_archivo FROM pdf WHERE id = ?", (id_img,))
+        fila_ruta = cursor.fetchone()
+        ruta_archivo = fila_ruta[0] if fila_ruta else None
+
         cursor.execute("DELETE FROM pdf WHERE id = ?", (id_img,))
         conexion.commit()
+        # BORRAR TAMBIÉN EL ARCHIVO DE LA CARPETA DEL ALUMNO
+        eliminar_archivo_fisico_legajo(dni_actual, ruta_archivo)
         visor_foto_editor.config(image="", text="👤\nSin foto"); visor_foto_editor.image = None
         refrescar_lista_imagenes()
-
+        
     def limpiar_todas():
         if not dni_actual: messagebox.showwarning("Atencion", "No hay DNI cargado."); return
         if not messagebox.askyesno("Confirmar", f"¿Borrar TODAS las fotos del DNI {dni_actual}?"): return
+
+        cursor.execute("SELECT ruta_archivo FROM pdf WHERE dni_personas = ? AND COALESCE(categoria, 'Imagen') = 'Imagen'",(dni_actual,))
+        rutas_imagenes = [fila[0] for fila in cursor.fetchall()]
+
         cursor.execute("DELETE FROM pdf WHERE dni_personas = ? AND COALESCE(categoria, 'Imagen') = 'Imagen'", (dni_actual,))
         conexion.commit()
+
+        for ruta_archivo in rutas_imagenes:
+            eliminar_archivo_fisico_legajo(dni_actual, ruta_archivo)
+
         visor_foto_editor.config(image="", text="👤\nSin foto"); visor_foto_editor.image = None
         refrescar_lista_imagenes()
 
@@ -2316,9 +2432,8 @@ def abrir_ventana_autores():
         
     aplicar_tema_ventana_nueva(ventana_autores)
 
-btn_autores = Button(frame_btn, text="Autores", width=10, bg=COLOR_BOTON, fg=COLOR_BOTON_TEXTO, command=abrir_ventana_autores)
-btn_autores.pack(side="right", padx=5, pady=7)
-
+btn_autores = Button(frame_btn, text="Autores", width=10, height=2,bg=COLOR_BOTON, fg=COLOR_BOTON_TEXTO,command=abrir_ventana_autores)
+btn_autores.pack(side="right", padx=5, pady=5)
 # ============================================================
 # BLOQUE 22: VENTANA DE DOCUMENTOS
 # ============================================================
